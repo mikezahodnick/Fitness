@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Interactive Fitness Tracker</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background:#fafafa; }
+    header { background: #4CAF50; color: white; padding: 14px 10px; text-align: center; }
+    nav { display: flex; background: #333; }
+    nav button { flex: 1; padding: 14px; background: #333; color: white; border: none; cursor: pointer; font-size:16px; }
+    nav button.active { background: #4CAF50; }
+    .tab { display: none; padding: 18px; animation: fade 0.22s; }
+    .tab.active { display: block; }
+    @keyframes fade { from {opacity: 0;} to {opacity: 1;} }
+    .container { max-width: 720px; margin: 18px auto; }
+    input, textarea { width: 100%; margin: 8px 0; padding: 10px; box-sizing: border-box; border-radius:6px; border:1px solid #ddd; font-size:14px; }
+    button.action { background: #4CAF50; color: white; border: none; padding: 10px; margin-top: 6px; cursor: pointer; width: 100%; border-radius:6px; font-size:16px; }
+    .log { background: #fff; padding: 10px; margin: 8px 0; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .delete { color: #c62828; cursor: pointer; padding: 6px; border-radius:4px; }
+    .progress { background: #eee; border-radius: 20px; overflow: hidden; margin: 8px 0; height: 18px; }
+    .progress-bar { height: 100%; background: #4CAF50; width: 0; transition: width 0.45s ease; }
+    .row { display:flex; gap:8px; align-items:center; }
+    .small { width:100px; }
+    h2 { margin-top: 4px; margin-bottom: 10px; }
+    footer { text-align:center; padding:10px; color:#666; font-size:13px; }
+  </style>
+</head>
+<body>
+  <header><h1 style="margin:0;font-size:20px">Fitness Tracker</h1></header>
+
+  <div class="container">
+    <nav>
+      <button class="active" onclick="showTab('calories', this)">Calories</button>
+      <button onclick="showTab('workouts', this)">Workouts</button>
+      <button onclick="showTab('summary', this)">Summary</button>
+    </nav>
+
+    <div id="calories" class="tab active">
+      <h2>Log Calories</h2>
+      <input id="meal" placeholder="Meal (e.g. Breakfast)" />
+      <input id="caloriesInput" type="number" placeholder="Calories" />
+      <button class="action" onclick="addMeal()">Add Meal</button>
+      <div id="mealLog"></div>
+    </div>
+
+    <div id="workouts" class="tab">
+      <h2>Log Workout</h2>
+      <input id="exercise" placeholder="Exercise (e.g. Push Ups)" />
+      <input id="details" placeholder="Details (e.g. 3x12 or distance/speed)" />
+      <div class="row">
+        <input id="time" type="number" placeholder="Minutes" class="small" />
+        <input id="caloriesBurned" type="number" placeholder="Calories burned (optional)" />
+      </div>
+      <button class="action" onclick="addWorkout()">Add Workout</button>
+      <div id="workoutLog"></div>
+    </div>
+
+    <div id="summary" class="tab">
+      <h2>Daily Summary</h2>
+      <p><strong>Total Calories Intake:</strong> <span id="totalCalories">0</span> cal</p>
+      <div class="row" style="align-items:center;">
+        <input id="goalCalories" type="number" placeholder="Goal (e.g. 2000)" class="small" oninput="renderLogs()" />
+        <div style="flex:1;margin-left:8px;">
+          <div class="progress"><div id="calorieProgress" class="progress-bar"></div></div>
+        </div>
+      </div>
+
+      <p style="margin-top:12px;"><strong>Total Workout Time:</strong> <span id="totalTime">0</span> min</p>
+      <div class="row" style="align-items:center;">
+        <input id="goalTime" type="number" placeholder="Goal (min)" class="small" oninput="renderLogs()" />
+        <div style="flex:1;margin-left:8px;">
+          <div class="progress"><div id="timeProgress" class="progress-bar"></div></div>
+        </div>
+      </div>
+
+      <canvas id="summaryChart" width="400" height="220" style="margin-top:12px;background:#fff;border-radius:8px;padding:6px;box-shadow:0 1px 2px rgba(0,0,0,0.04)"></canvas>
+    </div>
+
+    <footer>Saved locally in your browser (localStorage)</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    let meals = JSON.parse(localStorage.getItem("meals")) || [];
+    let workouts = JSON.parse(localStorage.getItem("workouts")) || [];
+
+    const ctx = document.getElementById('summaryChart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Calories In', 'Calories Burned (workouts)'],
+        datasets: [{ data: [0, 0], backgroundColor: ['#4CAF50', '#2196F3'] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+
+    function saveData() {
+      localStorage.setItem("meals", JSON.stringify(meals));
+      localStorage.setItem("workouts", JSON.stringify(workouts));
+    }
+
+    function renderLogs() {
+      document.getElementById("mealLog").innerHTML =
+        meals.map((m,i)=>
+          `<div class="log"><div>${escapeHtml(m.name)} - <strong>${m.calories}</strong> cal</div><div><span class="delete" onclick="deleteMeal(${i})">✖</span></div></div>`
+        ).join("") || "<p style='color:#777'>No meals yet.</p>";
+
+      document.getElementById("workoutLog").innerHTML =
+        workouts.map((w,i)=>
+          `<div class="log"><div><strong>${escapeHtml(w.exercise)}</strong> — ${escapeHtml(w.details)} — ${w.time} min ${w.caloriesBurned?`— ${w.caloriesBurned} cal`:''}</div><div><span class="delete" onclick="deleteWorkout(${i})">✖</span></div></div>`
+        ).join("") || "<p style='color:#777'>No workouts yet.</p>";
+
+      const totalCalories = meals.reduce((s,m)=>s + (Number(m.calories)||0), 0);
+      const totalTime = workouts.reduce((s,w)=>s + (Number(w.time)||0), 0);
+      const totalBurn = workouts.reduce((s,w)=>s + (Number(w.caloriesBurned)||0), 0);
+
+      document.getElementById("totalCalories").innerText = totalCalories;
+      document.getElementById("totalTime").innerText = totalTime;
+
+      updateProgress(totalCalories, totalTime);
+      chart.data.datasets[0].data = [totalCalories, totalBurn];
+      chart.update();
+    }
+
+    function addMeal(){
+      const name = document.getElementById("meal").value.trim();
+      const calories = parseInt(document.getElementById("caloriesInput").value);
+      if(!name || isNaN(calories)){ return alert("Please enter a valid meal name and calories."); }
+      meals.push({ name, calories });
+      saveData(); renderLogs();
+      document.getElementById("meal").value="";
+      document.getElementById("caloriesInput").value="";
+    }
+
+    function addWorkout(){
+      const exercise = document.getElementById("exercise").value.trim();
+      const details = document.getElementById("details").value.trim();
+      const time = parseInt(document.getElementById("time").value);
+      const caloriesBurned = parseInt(document.getElementById("caloriesBurned").value);
+      if(!exercise || !details || isNaN(time)){ return alert("Please enter valid exercise, details, and time."); }
+      workouts.push({ exercise, details, time, caloriesBurned: isNaN(caloriesBurned)?0:caloriesBurned });
+      saveData(); renderLogs();
+      document.getElementById("exercise").value="";
+      document.getElementById("details").value="";
+      document.getElementById("time").value="";
+      document.getElementById("caloriesBurned").value="";
+    }
+
+    function deleteMeal(i){ if(confirm("Delete this meal?")){ meals.splice(i,1); saveData(); renderLogs(); } }
+    function deleteWorkout(i){ if(confirm("Delete this workout?")){ workouts.splice(i,1); saveData(); renderLogs(); } }
+
+    function updateProgress(calories, time){
+      const goalCalories = parseInt(document.getElementById("goalCalories").value) || 2000;
+      const goalTime = parseInt(document.getElementById("goalTime").value) || 60;
+      const calPct = Math.min(100, Math.max(0, (calories/goalCalories)*100));
+      const timePct = Math.min(100, Math.max(0, (time/goalTime)*100));
+      document.getElementById("calorieProgress").style.width = calPct + "%";
+      document.getElementById("timeProgress").style.width = timePct + "%";
+    }
+
+    function showTab(id, btn){
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function escapeHtml(str){
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    renderLogs();
+
+    window.addMeal = addMeal;
+    window.addWorkout = addWorkout;
+    window.deleteMeal = deleteMeal;
+    window.deleteWorkout = deleteWorkout;
+    window.showTab = showTab;
+  </script>
+</body>
+</html>
